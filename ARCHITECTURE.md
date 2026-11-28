@@ -16,8 +16,8 @@ Consultadas em 2026-11-28:
 | Spring Boot | 4.2.0 | Base exigida pelo Spring AI 2.1 |
 | Spring AI | 2.1.0 | BOM `spring-ai-bom` |
 | springdoc-openapi | 3.2.1 | Linha compatível com Spring Boot 4.2 |
-| PostgreSQL/pgvector | imagem `pgvector/pgvector:pg19` | Extensão pgvector incluída |
-| Testcontainers | 2.0.5 (gerenciado pelo BOM do Boot) | Artefato `testcontainers-postgresql` |
+| PostgreSQL/pgvector | imagem `pgvector/pgvector:pg18` | Extensão pgvector incluída; versão validada pelo Flyway 12.11 |
+| Testcontainers | 2.0.5 (gerenciado pelo BOM do Boot) | Artefato `testcontainers-postgresql`; classe `org.testcontainers.postgresql.PostgreSQLContainer` |
 | Ollama chat | `qwen3.5:2b` | Modelo pequeno, configurável |
 | Ollama embeddings | `embeddinggemma:300m` | 768 dimensões |
 
@@ -101,6 +101,8 @@ O campo `documentoId` é usado no filtro opcional e na exclusão dos vetores.
 3. Calcula SHA-256 do arquivo.
 4. Consulta o hash na tabela de controle.
    - Se já está `PROCESSADO`, devolve o documento existente com `duplicado=true`; não chama o modelo.
+   - Se está `PROCESSANDO` e atualizado há menos de `RAG_INGESTAO_TIMEOUT`, devolve conflito.
+   - Se está `PROCESSANDO` além do timeout (possível crash), trata como órfão e retoma.
    - Se existe em `FALHA`, remove eventuais vetores antigos e tenta novamente.
 5. Cria/atualiza o registro como `PROCESSANDO`.
 6. Lê o PDF página a página com `PagePdfDocumentReader` (uma página por `Document`).
@@ -152,3 +154,15 @@ O contexto é envolvido por tags com um nonce aleatório e ocorrências dessas t
 - Entidades JPA não saem dos controllers.
 - Logs não incluem conteúdo integral de documentos nem chaves.
 - CORS não é habilitado por padrão; a API é de portfólio e deve ficar atrás de autenticação em produção.
+- O conteúdo recuperado é escapado e delimitado por nonce; a defesa contra prompt injection é em camadas, mas não infalível.
+
+## Testes e CI
+
+- `IngestaoServiceTest`: chunking, metadados, hash duplicado e arquivo inválido.
+- `IngestaoIdempotenteIntegrationTest`: PostgreSQL/pgvector real via Testcontainers.
+- `RecuperacaoIntegrationTest`: busca top-k, filtro por `documentoId` e citação.
+- `PerguntasIntegrationTest`: prompt, citações, fallback sem LLM, escape de conteúdo malicioso e SSE.
+- `RecallAtKIntegrationTest`: recall@k com o conjunto em `src/test/resources/avaliacao/recall.json`.
+- `DocumentoServiceTest`: conflito, duplicidade e retomada de `PROCESSANDO` órfão.
+- O CI usa modelos falsos, sem Ollama, e Testcontainers com `pgvector/pgvector:pg18`.
+- Total atual: 15 testes.

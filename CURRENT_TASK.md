@@ -4,17 +4,17 @@
 
 - [x] Criar `AI_RULES.md`, `ARCHITECTURE.md`, `CONTEXT.md` e `CURRENT_TASK.md`.
 - [x] Registrar versões verificadas e decisões iniciais.
-- [ ] Criar o esqueleto Maven e o wrapper.
-- [ ] Validar o build inicial.
-
-## Próximas etapas
-
-1. Persistência: Flyway, entidade `Documento`, repositório e DTOs.
-2. Ingestão: PDF, chunking, embeddings, idempotência e exclusão.
-3. Consulta: busca, prompt, citações, SSE e tratamento de ausência de contexto.
-4. Testes: unitários, integração com Testcontainers, modelos falsos e recall@k.
-5. Infra: Dockerfile, Compose, Ollama loader, CI e README.
-6. Revisão final: `mvn verify`, `docker compose config`, commits e publicação.
+- [x] Criar o esqueleto Maven e o wrapper.
+- [x] Persistência: Flyway, entidade `Documento`, repositório e DTOs.
+- [x] Ingestão: PDF, chunking, embeddings, idempotência e exclusão.
+- [x] Consulta: busca, prompt, citações, SSE e tratamento de ausência de contexto.
+- [x] Testes: unitários, integração com Testcontainers, modelos falsos e recall@k.
+- [x] Infra: Dockerfile, Compose, Ollama loader, CI e README.
+- [x] `./mvnw verify` com 15 testes.
+- [x] Build da imagem Docker e `docker compose config`.
+- [x] E2E containerizado de app + PostgreSQL/pgvector + ingestão + consulta, usando um servidor OpenAI-compatível falso.
+- [ ] E2E completo com o serviço Ollama do Compose (bloqueado por instabilidade de armazenamento do Docker Desktop local).
+- [ ] Publicação no GitHub.
 
 ## Definição de pronto
 

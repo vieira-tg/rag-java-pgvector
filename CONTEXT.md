@@ -16,9 +16,13 @@ O domínio é fictício: **Loja Aurora**, com políticas de trocas, manual de um
 
 ## Estado atual
 
-- Repositório local inicializado, remote `https://github.com/vieira-tg/rag-java-pgvector`.
+- Repositório local com remote `https://github.com/vieira-tg/rag-java-pgvector`.
 - Documentos de governança criados antes do código.
-- Próximas etapas: build, persistência, ingestão, consulta, testes, infraestrutura, documentação.
+- Build, persistência, ingestão, consulta, SSE, testes, Docker/Compose, CI e README implementados.
+- `./mvnw verify` passou com 15 testes.
+- Imagem Docker construída e `docker compose config` validado.
+- E2E containerizado (app + PostgreSQL/pgvector + ingestão + consulta) validado com um servidor OpenAI-compatível falso.
+- O E2E completo com Ollama não foi concluído neste ambiente por instabilidade do armazenamento do Docker Desktop após o disco ficar cheio.
 
 ## Versões verificadas em 2026-11-28
 
@@ -26,7 +30,7 @@ O domínio é fictício: **Loja Aurora**, com políticas de trocas, manual de um
 - Spring AI 2.1.0
 - springdoc-openapi 3.2.1
 - Testcontainers 2.0.5 (BOM do Boot)
-- pgvector/pgvector:pg19
+- pgvector/pgvector:pg18
 - Ollama `qwen3.5:2b` e `embeddinggemma:300m` (768 dimensões)
 
 ## Restrições
