@@ -1,0 +1,8 @@
+* text=auto
+
+# PDFs são binários e nunca devem passar por conversão de fim de linha.
+*.pdf binary
+
+# Scripts do wrapper.
+mvnw text eol=lf
+mvnw.cmd text eol=crlf
