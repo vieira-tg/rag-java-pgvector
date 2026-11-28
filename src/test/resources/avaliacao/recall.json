@@ -1,0 +1,38 @@
+[
+  {
+    "pergunta": "Qual é o prazo para solicitar troca ou devolução?",
+    "trechoEsperado": "30 dias corridos",
+    "arquivoEsperado": "politica-de-trocas.pdf",
+    "topK": 3
+  },
+  {
+    "pergunta": "Qual é o prazo de reembolso após a aprovação?",
+    "trechoEsperado": "10 dias úteis",
+    "arquivoEsperado": "politica-de-trocas.pdf",
+    "topK": 3
+  },
+  {
+    "pergunta": "A partir de qual valor o frete é grátis?",
+    "trechoEsperado": "R$ 199,00",
+    "arquivoEsperado": "faq-entrega-e-garantia.pdf",
+    "topK": 3
+  },
+  {
+    "pergunta": "Quantas tentativas de entrega são feitas?",
+    "trechoEsperado": "3 tentativas",
+    "arquivoEsperado": "faq-entrega-e-garantia.pdf",
+    "topK": 3
+  },
+  {
+    "pergunta": "Qual é a autonomia de bateria do fone Aurora X?",
+    "trechoEsperado": "32 horas",
+    "arquivoEsperado": "manual-fone-aurora-x.pdf",
+    "topK": 3
+  },
+  {
+    "pergunta": "Qual é o prazo de garantia do fone?",
+    "trechoEsperado": "12 meses",
+    "arquivoEsperado": "manual-fone-aurora-x.pdf",
+    "topK": 3
+  }
+]

@@ -1,0 +1,40 @@
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+spring:
+  flyway:
+    placeholders:
+      embedding_dimensions: 768
+  jpa:
+    hibernate:
+      ddl-auto: validate
+  ai:
+    model:
+      chat: none
+      embedding: none
+      image: none
+      moderation: none
+      decision: none
+      audio:
+        speech: none
+        transcription: none
+    vectorstore:
+      pgvector:
+        initialize-schema: false
+        dimensions: 768
+
+rag:
+  ingestao:
+    inicial: false
+  consulta:
+    top-k: 5
+    limiar-similaridade: 0.0
+
+logging:
+  level:
+    root: WARN
+    com.exemplo.rag: INFO
+    org.testcontainers: INFO
