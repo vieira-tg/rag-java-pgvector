@@ -1,0 +1,119 @@
+spring:
+  application:
+    name: rag-java-pgvector
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:ollama}
+  ai:
+    model:
+      chat: ${RAG_CHAT_PROVIDER:ollama}
+      embedding: ${RAG_EMBEDDING_PROVIDER:ollama}
+      # Só chat e embeddings são usados. Desligar as demais capacidades evita
+      # que o starter da OpenAI exija credenciais para recursos não utilizados.
+      image: none
+      moderation: none
+      decision: none
+      audio:
+        speech: none
+        transcription: none
+    ollama:
+      base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
+      init:
+        pull-model-strategy: never
+      chat:
+        options:
+          model: ${OLLAMA_CHAT_MODEL:qwen3.5:2b}
+          temperature: ${OLLAMA_TEMPERATURE:0.2}
+          num-ctx: ${OLLAMA_NUM_CTX:8192}
+      embedding:
+        options:
+          model: ${OLLAMA_EMBEDDING_MODEL:embeddinggemma:300m}
+    vectorstore:
+      pgvector:
+        initialize-schema: false
+        table-name: vector_store
+        schema-name: public
+        dimensions: ${RAG_EMBEDDING_DIMENSIONS:768}
+        distance-type: cosine_distance
+        index-type: hnsw
+        max-document-batch-size: 100
+
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/rag}
+    username: ${DB_USERNAME:rag}
+    password: ${DB_PASSWORD:rag}
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:10}
+      minimum-idle: 2
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+        format_sql: false
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    placeholders:
+      embedding_dimensions: ${RAG_EMBEDDING_DIMENSIONS:768}
+
+  servlet:
+    multipart:
+      max-file-size: ${RAG_MAX_UPLOAD:20MB}
+      max-request-size: ${RAG_MAX_UPLOAD:20MB}
+
+server:
+  port: ${SERVER_PORT:8080}
+  shutdown: graceful
+  error:
+    include-message: never
+    include-stacktrace: never
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+  info:
+    env:
+      enabled: true
+
+info:
+  app:
+    name: ${spring.application.name}
+    description: RAG de PDFs com Spring AI, PostgreSQL/pgvector e Ollama
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: method
+  api-docs:
+    path: /v3/api-docs
+
+rag:
+  ingestao:
+    inicial: ${RAG_INGESTAO_INICIAL:false}
+    diretorio: ${RAG_DOCS_DIR:data/docs}
+    chunk-size: ${RAG_CHUNK_SIZE:300}
+    chunk-overlap: ${RAG_CHUNK_OVERLAP:60}
+    min-chunk-size-chars: ${RAG_MIN_CHUNK_SIZE_CHARS:120}
+  consulta:
+    top-k: ${RAG_TOP_K:5}
+    max-top-k: ${RAG_MAX_TOP_K:20}
+    limiar-similaridade: ${RAG_SIMILARIDADE_MINIMA:0.55}
+    max-caracteres-trecho: ${RAG_MAX_CARACTERES_TRECHO:320}
+
+logging:
+  level:
+    root: INFO
+    com.exemplo.rag: INFO
+    org.springframework.ai: WARN
