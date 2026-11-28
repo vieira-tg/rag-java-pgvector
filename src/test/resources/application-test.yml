@@ -29,6 +29,7 @@ spring:
 rag:
   ingestao:
     inicial: false
+    timeout-processamento: 10m
   consulta:
     top-k: 5
     limiar-similaridade: 0.0

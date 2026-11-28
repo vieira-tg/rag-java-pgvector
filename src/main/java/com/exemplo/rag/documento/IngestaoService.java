@@ -62,6 +62,11 @@ public class IngestaoService {
             throw new IllegalArgumentException(
                     "rag.ingestao.chunk-overlap deve ser maior ou igual a zero e menor que chunk-size.");
         }
+        if (propriedades.timeoutProcessamento() == null
+                || propriedades.timeoutProcessamento().isZero()
+                || propriedades.timeoutProcessamento().isNegative()) {
+            throw new IllegalArgumentException("rag.ingestao.timeout-processamento deve ser positivo.");
+        }
     }
 
     /**
@@ -72,7 +77,8 @@ public class IngestaoService {
         String nomeSeguro = validarENormalizar(nomeArquivo, conteudo);
         String hash = calcularSha256(conteudo);
 
-        DocumentoService.ReservaDocumento reserva = documentoService.reservar(nomeSeguro, hash);
+        DocumentoService.ReservaDocumento reserva = documentoService.reservar(
+                nomeSeguro, hash, propriedades.timeoutProcessamento());
         if (reserva.duplicado()) {
             // O hash já foi processado: devolve o controle existente sem chamar o modelo.
             return new ResultadoIngestao(reserva.documento(), true, 0);

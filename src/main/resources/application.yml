@@ -106,6 +106,8 @@ rag:
     chunk-size: ${RAG_CHUNK_SIZE:300}
     chunk-overlap: ${RAG_CHUNK_OVERLAP:60}
     min-chunk-size-chars: ${RAG_MIN_CHUNK_SIZE_CHARS:120}
+    # Um PROCESSANDO mais antigo que isto é considerado órfão (ex.: crash no meio).
+    timeout-processamento: ${RAG_INGESTAO_TIMEOUT:10m}
   consulta:
     top-k: ${RAG_TOP_K:5}
     max-top-k: ${RAG_MAX_TOP_K:20}

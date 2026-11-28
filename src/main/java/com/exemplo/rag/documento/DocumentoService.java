@@ -1,5 +1,6 @@
 package com.exemplo.rag.documento;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -28,7 +29,7 @@ public class DocumentoService {
      * processamento, sinaliza conflito.
      */
     @Transactional
-    public ReservaDocumento reservar(String nomeArquivo, String hashSha256) {
+    public ReservaDocumento reservar(String nomeArquivo, String hashSha256, Duration timeoutProcessamento) {
         Instant agora = Instant.now();
         UUID id = UUID.randomUUID();
         int inseridos = repository.inserirSeAusente(id, nomeArquivo, hashSha256, agora);
@@ -46,7 +47,16 @@ public class DocumentoService {
         }
 
         if (existente.getStatus() == StatusDocumento.PROCESSANDO) {
-            throw new IngestaoEmAndamentoException(existente.getId());
+            Instant limite = agora.minus(timeoutProcessamento);
+            if (existente.getAtualizadoEm().isAfter(limite)) {
+                throw new IngestaoEmAndamentoException(existente.getId());
+            }
+
+            // Um processo anterior pode ter sido encerrado no meio da indexação.
+            // Após o timeout, tratamos o estado como órfão e permitimos a retomada.
+            existente.reiniciarProcessamento(agora);
+            repository.save(existente);
+            return new ReservaDocumento(existente, false, true);
         }
 
         // O documento falhou em uma tentativa anterior: reutiliza o id e limpa o erro.

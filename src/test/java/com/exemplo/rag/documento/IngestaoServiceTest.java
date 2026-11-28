@@ -14,6 +14,7 @@ import static org.mockito.Mockito.when;
 import com.exemplo.rag.config.IngestaoProperties;
 import com.exemplo.rag.documento.DocumentoService.ReservaDocumento;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -37,7 +38,7 @@ class IngestaoServiceTest {
         documentoService = mock(DocumentoService.class);
         vectorStore = mock(VectorStore.class);
         IngestaoProperties propriedades = new IngestaoProperties(
-                false, "data/docs", 120, 30, 40);
+                false, "data/docs", 120, 30, 40, Duration.ofMinutes(10));
         ingestaoService = new IngestaoService(documentoService, vectorStore, propriedades);
     }
 
@@ -46,7 +47,7 @@ class IngestaoServiceTest {
         byte[] pdf = new ClassPathResource("pdf/politica-de-trocas.pdf").getContentAsByteArray();
         UUID id = UUID.randomUUID();
         Documento documento = Documento.iniciar(id, "politica-de-trocas.pdf", "hash", java.time.Instant.now());
-        when(documentoService.reservar(anyString(), anyString()))
+        when(documentoService.reservar(anyString(), anyString(), any(Duration.class)))
                 .thenReturn(new ReservaDocumento(documento, false, false));
         when(documentoService.buscar(id)).thenReturn(documento);
 
@@ -95,7 +96,7 @@ class IngestaoServiceTest {
         UUID id = UUID.randomUUID();
         Documento documento = Documento.iniciar(id, "politica-de-trocas.pdf", "hash", java.time.Instant.now());
         documento.concluir(2, 4, java.time.Instant.now());
-        when(documentoService.reservar(anyString(), anyString()))
+        when(documentoService.reservar(anyString(), anyString(), any(Duration.class)))
                 .thenReturn(new ReservaDocumento(documento, true, false));
 
         IngestaoService.ResultadoIngestao resultado = ingestaoService.ingerir("outro-nome.pdf", pdf);
