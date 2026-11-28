@@ -14,7 +14,8 @@
 - [x] Build da imagem Docker e `docker compose config`.
 - [x] E2E containerizado de app + PostgreSQL/pgvector + ingestão + consulta, usando um servidor OpenAI-compatível falso.
 - [ ] E2E completo com o serviço Ollama do Compose (bloqueado por instabilidade de armazenamento do Docker Desktop local).
-- [ ] Publicação no GitHub.
+- [x] Publicação no GitHub: <https://github.com/vieira-tg/rag-java-pgvector>.
+- [x] CI verde: <https://github.com/vieira-tg/rag-java-pgvector/actions/runs/46198258120>.
 
 ## Definição de pronto
 
