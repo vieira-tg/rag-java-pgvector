@@ -19,10 +19,13 @@ O domínio é fictício: **Loja Aurora**, com políticas de trocas, manual de um
 - Repositório local com remote `https://github.com/vieira-tg/rag-java-pgvector`.
 - Documentos de governança criados antes do código.
 - Build, persistência, ingestão, consulta, SSE, testes, Docker/Compose, CI e README implementados.
-- `./mvnw verify` passou com 15 testes.
-- Imagem Docker construída e `docker compose config` validado.
-- E2E containerizado (app + PostgreSQL/pgvector + ingestão + consulta) validado com um servidor OpenAI-compatível falso.
-- O E2E completo com Ollama não foi concluído neste ambiente por instabilidade do armazenamento do Docker Desktop após o disco ficar cheio.
+- `./mvnw verify` passou com 15 testes — refeito no Linux em 2026-12-06 (Ubuntu 26.04, Java 21.0.13.1, Maven Wrapper 3.9.16).
+- Imagem Docker construída e `docker compose config` validado também no Linux.
+- E2E containerizado (app + PostgreSQL/pgvector + ingestão + consulta) validado com um servidor OpenAI-compatível falso (Windows, 2026-11-28).
+- **E2E completo com Ollama executado no Linux em 2026-12-06**: 3 PDFs indexados na subida, pergunta com citação de página, fallback sem contexto, filtro por documento, idempotência, exclusão/reingestão, SSE com tokens e índice HNSW — detalhes e evidências em `VALIDACAO.md`.
+- O projeto foi **sincronizado do Windows para o Linux Ubuntu 26.04** mantendo o workspace em disco NTFS (decisão explícita); nenhuma permissão `sudo` foi necessária (Docker pelo contexto `desktop-linux`, usuário no grupo `docker`).
+- Com a VM do Docker Desktop (7,3 GB) disputada por outros projetos, o modelo de chat padrão `qwen3.5:2b` não pôde ser carregado (OOM); o E2E usou localmente `qwen2.5:1.5b` via `.env` (ver `VALIDACAO.md`). Os defaults do repositório não mudaram.
+- O roteiro de aceite manual, as evidências e as pendências operacionais estão em `VALIDACAO.md`.
 
 ## Versões verificadas em 2026-11-28
 
@@ -32,6 +35,14 @@ O domínio é fictício: **Loja Aurora**, com políticas de trocas, manual de um
 - Testcontainers 2.0.5 (BOM do Boot)
 - pgvector/pgvector:pg18
 - Ollama `qwen3.5:2b` e `embeddinggemma:300m` (768 dimensões)
+
+## Ambiente Linux verificado em 2026-12-06
+
+- Ubuntu 26.04.1 LTS, kernel 7.0, Java OpenJDK 21.0.13.1, Maven Wrapper 3.9.16 (`mvn` de sistema ausente e desnecessário).
+- Docker 29.10.1 + Compose v5.8.1 pelo contexto `desktop-linux`; usuário no grupo `docker`, sem `sudo`.
+- Workspace mantido em disco NTFS por decisão explícita — ver limitações (permissões, bind mount removido, disco 99% cheio) em `VALIDACAO.md`.
+- Portas locais remapeadas no `.env` (ignorado): `APP_PORT=28081`, `POSTGRES_PORT=55432`, `OLLAMA_PORT=22134`.
+- VM do Docker Desktop limitada a ~7,3 GB e disputada por outros projetos: E2E com `qwen2.5:1.5b` local; revalidar o padrão `qwen3.5:2b` em ambiente calmo.
 
 ## Restrições
 

@@ -189,9 +189,9 @@ O conteúdo do PDF é dado não confiável. O prompt:
 
 ### Pré-requisitos
 
-- Docker Engine/Desktop com Compose v2;
-- para desenvolvimento local sem container da aplicação: Java 21 e Maven Wrapper (já incluído);
-- cerca de 8 GB de RAM e espaço para os modelos Ollama (~3,3 GB);
+- Docker Engine/Desktop com Compose v2 (no Linux, o contexto `desktop-linux` do Docker Desktop funciona sem `sudo` se o usuário estiver no grupo `docker`);
+- para desenvolvimento local sem container da aplicação: Java 21 e Maven Wrapper (já incluído — não é preciso instalar o Maven do sistema);
+- cerca de 8 GB de RAM livres para a VM do Docker **sem outros projetos disputando memória**: com a VM pressionada, o modelo padrão `qwen3.5:2b` pode ser encerrado por falta de memória (foi o que ocorreu na validação Linux de 2026-12-06; ver [VALIDACAO.md](VALIDACAO.md));
 - GPU NVIDIA é opcional (há bloco comentado no Compose).
 
 ### Subida completa
@@ -207,7 +207,9 @@ O Compose:
 2. sobe o Ollama e espera o healthcheck;
 3. executa o serviço `ollama-models`, que baixa `qwen3.5:2b` e `embeddinggemma:300m` e termina;
 4. sobe a aplicação, que espera o banco e os modelos;
-5. ingere automaticamente os PDFs de `data/docs`.
+5. ingere automaticamente os PDFs de `data/docs` — eles já estão **dentro da imagem** (`COPY` no `Dockerfile`); o Compose não usa bind mount para essa pasta porque, no Linux com o projeto em disco NTFS fora da home, o Docker Desktop não compartilha o caminho e o mount chegava vazio. Para testar outros documentos, recrie a imagem (`docker compose build app`) ou use `POST /documentos`.
+
+Se `8080`, `5432` ou `11434` estiverem ocupadas por outros projetos, remapeie `APP_PORT`, `POSTGRES_PORT` e `OLLAMA_PORT` no `.env` (na validação Linux foram usados `28081`, `55432` e `22134`).
 
 A primeira execução baixa os modelos e pode demorar. Acompanhe:
 
@@ -377,6 +379,13 @@ Cobertura principal:
 
 A avaliação de recall usa o embedding lexical falso. Ela detecta regressões no pipeline e no índice, mas **não mede a qualidade semântica** do modelo real. Para uma avaliação semântica, troque o bean falso por Ollama/OpenAI e compare as respostas com um conjunto rotulado.
 
+## Status de validação
+
+- `./mvnw verify` no Linux (Ubuntu 26.04, 2026-12-06): 15 testes, 0 falhas.
+- E2E completo com Ollama no Linux (2026-12-06): 3 PDFs indexados, pergunta com citação, fallback, SSE, idempotência, exclusão e índice HNSW verificados — com modelo de chat local reduzido (`qwen2.5:1.5b`) porque a VM compartilhada do Docker Desktop estourou a memória ao carregar o padrão `qwen3.5:2b`. Detalhes em [VALIDACAO.md](VALIDACAO.md).
+- CI (validação anterior): <https://github.com/vieira-tg/rag-java-pgvector/actions/runs/46198381966>.
+- Roteiro de aceite manual, evidências e pendências de ambiente: [VALIDACAO.md](VALIDACAO.md).
+
 ## Estrutura
 
 ```text
@@ -396,6 +405,7 @@ A avaliação de recall usa o embedding lexical falso. Ela detecta regressões n
 ├── Dockerfile
 ├── AI_RULES.md
 ├── ARCHITECTURE.md
+├── VALIDACAO.md
 └── README.md
 ```
 
