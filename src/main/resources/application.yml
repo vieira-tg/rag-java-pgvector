@@ -7,8 +7,7 @@ spring:
     model:
       chat: ${RAG_CHAT_PROVIDER:ollama}
       embedding: ${RAG_EMBEDDING_PROVIDER:ollama}
-      # Só chat e embeddings são usados. Desligar as demais capacidades evita
-      # que o starter da OpenAI exija credenciais para recursos não utilizados.
+      # Só chat e embeddings são usados; as demais capacidades ficam desligadas.
       image: none
       moderation: none
       decision: none

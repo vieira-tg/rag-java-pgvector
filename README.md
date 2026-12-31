@@ -1,6 +1,5 @@
 # RAG Java + pgvector
 
-[![CI](https://github.com/vieira-tg/rag-java-pgvector/actions/workflows/ci.yml/badge.svg)](https://github.com/vieira-tg/rag-java-pgvector/actions/workflows/ci.yml)
 ![Java](https://img.shields.io/badge/Java-21-orange)
 ![Spring Boot](https://img.shields.io/badge/Spring_Boot-4.2.0-6DB33F)
 ![Spring AI](https://img.shields.io/badge/Spring_AI-2.1.0-6DB33F)
@@ -9,7 +8,7 @@
 
 ## English summary
 
-A complete, portfolio-grade **Retrieval-Augmented Generation (RAG)** application in Java 21. It ingests PDFs page by page, stores chunks and embeddings in **PostgreSQL + pgvector**, retrieves the most relevant chunks, and answers questions with **file/page citations**. The default provider is **Ollama** (no API key required); an optional OpenAI profile is included. The project ships with Docker Compose, Testcontainers integration tests, a fake-model CI path, and a small recall@k evaluation.
+A complete, portfolio-grade **Retrieval-Augmented Generation (RAG)** application in Java 21. It ingests PDFs page by page, stores chunks and embeddings in **PostgreSQL + pgvector**, retrieves the most relevant chunks, and answers questions with **file/page citations**. Everything runs locally through **Ollama** (no API key required). The project ships with Docker Compose, Testcontainers integration tests, a fake-model test path, and a small recall@k evaluation.
 
 The business domain is fictional: **Loja Aurora**, an invented store. No customer or company data is used.
 
@@ -27,9 +26,9 @@ Este repositório demonstra um pipeline RAG completo, do PDF à resposta citada:
 - respostas com citações derivadas dos chunks recuperados;
 - resposta segura de "não sei" quando nada relevante é encontrado;
 - idempotência por SHA-256 e exclusão de documento com seus vetores;
-- Ollama local por padrão e OpenAI opcional;
+- Ollama local, sem chave de API;
 - streaming SSE opcional;
-- Docker Compose, CI, testes com Testcontainers e avaliação recall@k.
+- Docker Compose, testes com Testcontainers e avaliação recall@k.
 
 O domínio de exemplo é fictício: uma política de trocas, um manual de fone e um FAQ de entrega/garantia da **Loja Aurora**.
 
@@ -51,7 +50,7 @@ Versões verificadas em **2026-11-28**, consultando documentação, Maven Centra
 | Chat padrão | `qwen3.5:2b` |
 | Embeddings padrão | `embeddinggemma:300m` (768 dimensões) |
 
-O Spring AI 2.1 é construído sobre o Spring Boot 4.2. O projeto usa os starters `spring-ai-starter-model-ollama`, `spring-ai-starter-model-openai`, `spring-ai-starter-vector-store-pgvector` e o leitor `spring-ai-pdf-document-reader`.
+O Spring AI 2.1 é construído sobre o Spring Boot 4.2. O projeto usa os starters `spring-ai-starter-model-ollama`, `spring-ai-starter-vector-store-pgvector` e o leitor `spring-ai-pdf-document-reader`.
 
 ## Arquitetura
 
@@ -62,8 +61,8 @@ flowchart TB
     CON["ConsultaService"]
     PDF["PagePdfDocumentReader<br/>1 página por Document"]
     SPLIT["TokenTextSplitter<br/>chunk + overlap"]
-    EMB["EmbeddingModel<br/>Ollama ou OpenAI"]
-    CHAT["ChatModel<br/>Ollama ou OpenAI"]
+    EMB["EmbeddingModel<br/>Ollama"]
+    CHAT["ChatModel<br/>Ollama"]
     JPA[("documentos<br/>controle JPA")]
     VEC[("vector_store<br/>pgvector + HNSW")]
 
@@ -152,7 +151,7 @@ HNSW oferece boa relação recall/latência e não exige treinamento prévio com
 
 ### Dimensão e troca de modelo de embedding
 
-A tabela usa `vector(768)`, dimensão do `embeddinggemma:300m`. O perfil OpenAI usa `text-embedding-3-small` com `dimensions=768` para compartilhar a mesma tabela.
+A tabela usa `vector(768)`, dimensão do `embeddinggemma:300m`.
 
 **Trocar o modelo ou a dimensão exige recriar a tabela e reingerir todos os documentos.** O Flyway não altera uma migração já aplicada. O caminho mais simples em desenvolvimento é:
 
@@ -283,28 +282,6 @@ curl -s -X DELETE http://localhost:8080/documentos/{id} -o /dev/null -w "%{http_
 
 A exclusão remove o registro de controle e todos os chunks do documento na tabela `vector_store`.
 
-### Perfil OpenAI opcional
-
-O perfil OpenAI usa `gpt-5.4-mini` para chat e `text-embedding-3-small` com 768 dimensões para embeddings. A tabela é a mesma.
-
-Com o PostgreSQL local do Compose:
-
-```bash
-docker compose up -d postgres
-
-SPRING_PROFILES_ACTIVE=openai \
-OPENAI_API_KEY="sua-chave" \
-./mvnw spring-boot:run
-```
-
-Ou via Compose, lembrando que os serviços Ollama também sobem:
-
-```bash
-SPRING_PROFILES_ACTIVE=openai OPENAI_API_KEY="sua-chave" docker compose up --build
-```
-
-Nunca commite a chave. Use `.env` local (ignorado pelo Git) ou o gerenciador de segredos do seu ambiente.
-
 ## API
 
 | Método | Caminho | Descrição |
@@ -336,15 +313,12 @@ Variáveis principais (todas com defaults seguros para o Compose):
 
 | Variável | Default | Descrição |
 |---|---|---|
-| `SPRING_PROFILES_ACTIVE` | `ollama` | `ollama` ou `openai` |
+| `SPRING_PROFILES_ACTIVE` | `ollama` | perfil ativo |
 | `DB_URL` | `jdbc:postgresql://localhost:5432/rag` | JDBC |
 | `DB_USERNAME` / `DB_PASSWORD` | `rag` / `rag` | credenciais |
 | `OLLAMA_BASE_URL` | `http://localhost:11434` | endpoint Ollama |
 | `OLLAMA_CHAT_MODEL` | `qwen3.5:2b` | modelo de chat |
 | `OLLAMA_EMBEDDING_MODEL` | `embeddinggemma:300m` | embeddings (768d) |
-| `OPENAI_API_KEY` | vazio | obrigatória no perfil OpenAI |
-| `OPENAI_CHAT_MODEL` | `gpt-5.4-mini` | chat OpenAI |
-| `OPENAI_EMBEDDING_MODEL` | `text-embedding-3-small` | embeddings OpenAI |
 | `RAG_EMBEDDING_DIMENSIONS` | `768` | dimensão da coluna vetorial |
 | `RAG_INGESTAO_INICIAL` | `false` (Compose: `true`) | ingere `data/docs` na subida |
 | `RAG_DOCS_DIR` | `data/docs` | diretório da ingestão inicial |
@@ -356,7 +330,7 @@ Variáveis principais (todas com defaults seguros para o Compose):
 | `RAG_SIMILARIDADE_MINIMA` | `0.55` | limiar de cosseno |
 | `RAG_MAX_UPLOAD` | `20MB` | tamanho máximo do PDF |
 
-A configuração fica em `application.yml`, `application-openai.yml` e `application-test.yml`. Veja também `.env.example`.
+A configuração fica em `application.yml` e `application-test.yml`. Veja também `.env.example`.
 
 ## Testes e avaliação
 
@@ -377,20 +351,18 @@ Cobertura principal:
 - `PerguntasIntegrationTest`: contexto recuperado entra no prompt, citações vêm dos metadados, fallback sem LLM e escape de conteúdo malicioso;
 - `RecallAtKIntegrationTest`: recall@k sobre o conjunto em `src/test/resources/avaliacao/recall.json`.
 
-A avaliação de recall usa o embedding lexical falso. Ela detecta regressões no pipeline e no índice, mas **não mede a qualidade semântica** do modelo real. Para uma avaliação semântica, troque o bean falso por Ollama/OpenAI e compare as respostas com um conjunto rotulado.
+A avaliação de recall usa o embedding lexical falso. Ela detecta regressões no pipeline e no índice, mas **não mede a qualidade semântica** do modelo real. Para uma avaliação semântica, troque o bean falso por Ollama e compare as respostas com um conjunto rotulado.
 
 ## Status de validação
 
 - `./mvnw verify` no Linux (Ubuntu 26.04, 2026-12-06): 15 testes, 0 falhas.
 - E2E completo com Ollama no Linux (2026-12-06): 3 PDFs indexados, pergunta com citação, fallback, SSE, idempotência, exclusão e índice HNSW verificados — com modelo de chat local reduzido (`qwen2.5:1.5b`) porque a VM compartilhada do Docker Desktop estourou a memória ao carregar o padrão `qwen3.5:2b`. Detalhes em [VALIDACAO.md](VALIDACAO.md).
-- CI (validação anterior): <https://github.com/vieira-tg/rag-java-pgvector/actions/runs/46198381966>.
 - Roteiro de aceite manual, evidências e pendências de ambiente: [VALIDACAO.md](VALIDACAO.md).
 
 ## Estrutura
 
 ```text
 .
-├── .github/workflows/ci.yml
 ├── data/docs/                  # PDFs fictícios da Loja Aurora
 ├── src/main/java/com/exemplo/rag
 │   ├── comum/                  # erros padronizados

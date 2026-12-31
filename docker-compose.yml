@@ -93,9 +93,6 @@ services:
       RAG_INGESTAO_TIMEOUT: ${RAG_INGESTAO_TIMEOUT:-10m}
       RAG_TOP_K: ${RAG_TOP_K:-5}
       RAG_SIMILARIDADE_MINIMA: ${RAG_SIMILARIDADE_MINIMA:-0.55}
-      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-      OPENAI_CHAT_MODEL: ${OPENAI_CHAT_MODEL:-gpt-5.4-mini}
-      OPENAI_EMBEDDING_MODEL: ${OPENAI_EMBEDDING_MODEL:-text-embedding-3-small}
     env_file:
       - path: .env
         required: false
