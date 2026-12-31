@@ -1,216 +1,35 @@
 # RAG Java + pgvector
 
-![Java](https://img.shields.io/badge/Java-21-orange)
-![Spring Boot](https://img.shields.io/badge/Spring_Boot-4.2.0-6DB33F)
-![Spring AI](https://img.shields.io/badge/Spring_AI-2.1.0-6DB33F)
-![pgvector](https://img.shields.io/badge/PostgreSQL-pgvector-336791)
-![License](https://img.shields.io/badge/license-MIT-blue)
+Aplicação de exemplo em **Java 21 / Spring Boot** que indexa PDFs no **PostgreSQL + pgvector** e responde perguntas em linguagem natural com base no conteúdo dos documentos, citando arquivo e página.
 
-## English summary
+Tudo roda **localmente** com **Ollama** — não precisa de chave de API. O domínio é fictício: a **Loja Aurora** (política de trocas, manual de um fone e FAQ de entrega/garantia).
 
-A complete, portfolio-grade **Retrieval-Augmented Generation (RAG)** application in Java 21. It ingests PDFs page by page, stores chunks and embeddings in **PostgreSQL + pgvector**, retrieves the most relevant chunks, and answers questions with **file/page citations**. Everything runs locally through **Ollama** (no API key required). The project ships with Docker Compose, Testcontainers integration tests, a fake-model test path, and a small recall@k evaluation.
+## Stack
 
-The business domain is fictional: **Loja Aurora**, an invented store. No customer or company data is used.
+- Java 21, Spring Boot 4.2, Spring AI 2.1
+- PostgreSQL 18 + pgvector (Flyway para migrações)
+- Ollama local (`qwen3.5:2b` para chat e `embeddinggemma:300m` para embeddings, 768 dimensões)
+- Docker Compose e Testcontainers
 
----
+## Como funciona
 
-## Visão geral
+O projeto tem duas fases independentes:
 
-Este repositório demonstra um pipeline RAG completo, do PDF à resposta citada:
+1. **Ingestão** — ao receber um PDF, lê página por página, divide o texto em chunks (300 tokens com 60 de sobreposição), gera o embedding de cada chunk e grava o texto, os metadados e o vetor na tabela `vector_store`. Também registra o status na tabela `documentos`. O mesmo PDF não é indexado duas vezes (controle por SHA-256).
+2. **Consulta** — gera o embedding da pergunta, busca no pgvector os chunks mais parecidos (top 5, similaridade mínima 0,55), monta um prompt com esses trechos e pede a resposta ao modelo de chat. A resposta vem com a lista de citações (arquivo, página, trecho). Se nenhum chunk passar do limiar, o modelo nem é chamado e a API devolve uma mensagem fixa de "não encontrei informação suficiente".
 
-- upload de PDF por multipart e ingestão automática de `data/docs` na subida;
-- leitura **página a página** com `PagePdfDocumentReader`;
-- chunking por tokens com tamanho e sobreposição configuráveis;
-- metadados de arquivo, página, hash, data e índice do chunk;
-- embeddings e busca vetorial no PostgreSQL com **pgvector**;
-- respostas com citações derivadas dos chunks recuperados;
-- resposta segura de "não sei" quando nada relevante é encontrado;
-- idempotência por SHA-256 e exclusão de documento com seus vetores;
-- Ollama local, sem chave de API;
-- streaming SSE opcional;
-- Docker Compose, testes com Testcontainers e avaliação recall@k.
-
-O domínio de exemplo é fictício: uma política de trocas, um manual de fone e um FAQ de entrega/garantia da **Loja Aurora**.
-
-## Stack e versões
-
-Versões verificadas em **2026-11-28**, consultando documentação, Maven Central e imagens Docker:
-
-| Componente | Versão |
-|---|---|
-| Java | 21 (LTS) |
-| Spring Boot | 4.2.0 |
-| Spring AI | 2.1.0 |
-| Spring Data JPA / Hibernate | gerenciados pelo Boot 4.2 |
-| Flyway | 12.11.0 (gerenciado pelo Boot) |
-| springdoc-openapi | 3.2.1 |
-| PostgreSQL + pgvector | `pgvector/pgvector:pg18` |
-| Testcontainers | 2.0.5 (BOM do Boot) |
-| Ollama | `ollama/ollama:0.40.16` |
-| Chat padrão | `qwen3.5:2b` |
-| Embeddings padrão | `embeddinggemma:300m` (768 dimensões) |
-
-O Spring AI 2.1 é construído sobre o Spring Boot 4.2. O projeto usa os starters `spring-ai-starter-model-ollama`, `spring-ai-starter-vector-store-pgvector` e o leitor `spring-ai-pdf-document-reader`.
-
-## Arquitetura
-
-```mermaid
-flowchart TB
-    API["Controllers REST<br/>/documentos e /perguntas"]
-    ING["IngestaoService"]
-    CON["ConsultaService"]
-    PDF["PagePdfDocumentReader<br/>1 página por Document"]
-    SPLIT["TokenTextSplitter<br/>chunk + overlap"]
-    EMB["EmbeddingModel<br/>Ollama"]
-    CHAT["ChatModel<br/>Ollama"]
-    JPA[("documentos<br/>controle JPA")]
-    VEC[("vector_store<br/>pgvector + HNSW")]
-
-    API --> ING
-    API --> CON
-    ING --> PDF --> SPLIT --> EMB --> VEC
-    ING --> JPA
-    CON --> VEC
-    CON --> CHAT
-```
-
-### Fluxo de ingestão
-
-```mermaid
-flowchart LR
-    A["POST /documentos<br/>multipart PDF"] --> B["Valida assinatura e nome"]
-    B --> C["Calcula SHA-256"]
-    C --> D{"Hash já processado?"}
-    D -- "sim" --> E["Resposta 200<br/>duplicado=true"]
-    D -- "não" --> F["Registra PROCESSANDO"]
-    F --> G["Lê páginas com PDFBox"]
-    G --> H["Divide cada página<br/>300 tokens, overlap 60"]
-    H --> I["Adiciona metadados<br/>arquivo, página, hash, data"]
-    I --> J["Gera embeddings"]
-    J --> K[("vector_store<br/>HNSW cosseno")]
-    K --> L["Marca PROCESSADO"]
-```
-
-Na subida, a flag `RAG_INGESTAO_INICIAL=true` percorre `data/docs` e executa o mesmo fluxo. O Compose liga a flag por padrão.
-
-### Fluxo de consulta
-
-```mermaid
-flowchart LR
-    A["POST /perguntas"] --> B["Embedding da pergunta"]
-    B --> C["Busca top-k<br/>limiar + filtro opcional"]
-    C --> D{"Encontrou chunks?"}
-    D -- "não" --> E["Resposta fixa<br/>sem chamar o LLM"]
-    D -- "sim" --> F["Prompt com contexto delimitado<br/>e nonce por requisição"]
-    F --> G["ChatModel"]
-    G --> H["Resposta"]
-    C --> I["Citações montadas<br/>a partir dos metadados"]
-    H --> J["Resposta + citações"]
-    I --> J
-```
-
-## Decisões de projeto
-
-### Leitor de PDF: `PagePdfDocumentReader`, não Tika
-
-O `PagePdfDocumentReader` usa PDFBox e produz um `Document` por página, preservando `page_number`. Isso permite citar **arquivo e página** com precisão e impede que um chunk comece em uma página e termine em outra.
-
-O `TikaDocumentReader` é mais genérico (DOCX, PPTX, HTML), mas não oferece uma segmentação de página confiável. Neste projeto, o escopo é PDF e a citação por página é um requisito, então o leitor de páginas é a escolha correta.
-
-### Chunking
-
-- **300 tokens por chunk** e **60 tokens de sobreposição** por padrão.
-- O `TokenTextSplitter` conta tokens, não caracteres.
-- A sobreposição preserva frases que caem na fronteira entre chunks.
-- Cada página é dividida separadamente para manter a citação correta.
-- Espaços visuais extraídos do PDF são normalizados para não poluir o embedding nem o prompt.
-
-Esses valores são ponto de partida para um corpus pequeno. Ajuste `RAG_CHUNK_SIZE` e `RAG_CHUNK_OVERLAP` conforme o modelo e o tamanho dos documentos.
-
-### Top-k e limiar
-
-- **top-k 5** e **limiar de cosseno 0,55** por padrão.
-- A busca usa similaridade de cosseno do pgvector.
-- O limiar evita enviar chunks pouco relacionados ao modelo.
-- Se nenhum chunk passar do limiar, a API não chama o LLM e devolve uma mensagem fixa de ausência de informação.
-
-Valores muito baixos aumentam recall e ruído; valores muito altos podem eliminar a resposta correta. O endpoint permite sobrescrever `topK` e `limiarSimilaridade` por requisição, respeitando os limites configurados.
-
-### HNSW com cosseno
-
-A migração Flyway cria:
-
-```sql
-CREATE INDEX idx_vector_store_embedding_hnsw
-    ON vector_store
-    USING hnsw (embedding vector_cosine_ops)
-    WITH (m = 16, ef_construction = 64);
-```
-
-HNSW oferece boa relação recall/latência e não exige treinamento prévio como IVF-Flat. `m=16` e `ef_construction=64` são valores usuais para começar. O índice é aproximado: aumente `ef_construction` ou ajuste `hnsw.ef_search` se recall for mais importante que latência.
-
-### Dimensão e troca de modelo de embedding
-
-A tabela usa `vector(768)`, dimensão do `embeddinggemma:300m`.
-
-**Trocar o modelo ou a dimensão exige recriar a tabela e reingerir todos os documentos.** O Flyway não altera uma migração já aplicada. O caminho mais simples em desenvolvimento é:
-
-```bash
-docker compose down -v
-docker compose up --build
-```
-
-Em produção, crie uma nova tabela/índice, reindexe e faça a troca de forma coordenada. Nunca misture vetores de modelos diferentes na mesma coluna.
-
-### Idempotência
-
-O SHA-256 do arquivo é a chave de idempotência. Reenviar o mesmo PDF:
-
-- devolve o registro existente com `duplicado=true`;
-- não chama embeddings;
-- não cria novos chunks.
-
-Se uma tentativa anterior falhou, o mesmo id é reutilizado e os vetores parciais são removidos antes da nova tentativa. Uploads simultâneos do mesmo hash são resolvidos no banco com `INSERT ... ON CONFLICT`, e o segundo recebe `409 Conflict` enquanto o primeiro processa. Um registro `PROCESSANDO` mais antigo que `RAG_INGESTAO_TIMEOUT` é tratado como órfão (por exemplo, após um crash) e pode ser retomado.
-
-### Defesa contra prompt injection
-
-O conteúdo do PDF é dado não confiável. O prompt:
-
-- coloca o contexto em um bloco delimitado por uma tag com **nonce aleatório por requisição**;
-- escapa `<`, `>` e `&` do conteúdo para impedir fechamento do bloco;
-- instrui o modelo a ignorar ordens contidas nos documentos;
-- separa a pergunta do usuário do bloco de contexto;
-- exige citações no formato `[arquivo, p. N]`.
-
-**Isso é mitigação, não garantia.** Um PDF pode conter instruções maliciosas, e modelos pequenos são especialmente suscetíveis. A lista `citacoes` devolvida pela API é confiável porque vem dos metadados da recuperação; o texto da resposta pode conter uma citação inventada pelo modelo. Para produção, considere filtros de conteúdo, validação de saída, modelos maiores, allowlists de documentos e revisão humana em fluxos sensíveis.
+A aplicação também ingere automaticamente os PDFs de `data/docs` na subida (no Compose, `RAG_INGESTAO_INICIAL=true`).
 
 ## Como rodar
 
-### Pré-requisitos
-
-- Docker Engine/Desktop com Compose v2 (no Linux, o contexto `desktop-linux` do Docker Desktop funciona sem `sudo` se o usuário estiver no grupo `docker`);
-- para desenvolvimento local sem container da aplicação: Java 21 e Maven Wrapper (já incluído — não é preciso instalar o Maven do sistema);
-- cerca de 8 GB de RAM livres para a VM do Docker **sem outros projetos disputando memória**: com a VM pressionada, o modelo padrão `qwen3.5:2b` pode ser encerrado por falta de memória (foi o que ocorreu na validação Linux de 2026-12-06; ver [VALIDACAO.md](VALIDACAO.md));
-- GPU NVIDIA é opcional (há bloco comentado no Compose).
-
-### Subida completa
+Pré-requisitos: Docker com Compose v2. Na primeira execução o Compose baixa os modelos do Ollama.
 
 ```bash
 cp .env.example .env   # opcional; os defaults funcionam
 docker compose up --build
 ```
 
-O Compose:
-
-1. sobe o PostgreSQL/pgvector e espera o healthcheck;
-2. sobe o Ollama e espera o healthcheck;
-3. executa o serviço `ollama-models`, que baixa `qwen3.5:2b` e `embeddinggemma:300m` e termina;
-4. sobe a aplicação, que espera o banco e os modelos;
-5. ingere automaticamente os PDFs de `data/docs` — eles já estão **dentro da imagem** (`COPY` no `Dockerfile`); o Compose não usa bind mount para essa pasta porque, no Linux com o projeto em disco NTFS fora da home, o Docker Desktop não compartilha o caminho e o mount chegava vazio. Para testar outros documentos, recrie a imagem (`docker compose build app`) ou use `POST /documentos`.
-
-Se `8080`, `5432` ou `11434` estiverem ocupadas por outros projetos, remapeie `APP_PORT`, `POSTGRES_PORT` e `OLLAMA_PORT` no `.env` (na validação Linux foram usados `28081`, `55432` e `22134`).
-
-A primeira execução baixa os modelos e pode demorar. Acompanhe:
+Acompanhe a subida:
 
 ```bash
 docker compose ps
@@ -219,22 +38,21 @@ docker compose logs -f app
 curl http://localhost:8080/actuator/health
 ```
 
-Swagger UI: <http://localhost:8080/swagger-ui.html>  
-OpenAPI JSON: <http://localhost:8080/v3/api-docs>
+Se as portas 8080, 5432 ou 11434 estiverem ocupadas, remapeie `APP_PORT`, `POSTGRES_PORT` e `OLLAMA_PORT` no `.env`.
 
-### Perguntar
+Para desenvolvimento sem container da aplicação, use o Maven Wrapper incluído (`./mvnw`) com Java 21.
+
+## Usando a API
+
+**Perguntar:**
 
 ```bash
 curl -s -X POST http://localhost:8080/perguntas \
   -H "Content-Type: application/json" \
-  -d '{
-    "pergunta": "Qual é o prazo para troca ou devolução?",
-    "topK": 5,
-    "limiarSimilaridade": 0.55
-  }'
+  -d '{"pergunta": "Qual é o prazo para troca ou devolução?"}'
 ```
 
-Exemplo de resposta:
+Resposta:
 
 ```json
 {
@@ -245,7 +63,7 @@ Exemplo de resposta:
       "arquivo": "politica-de-trocas.pdf",
       "pagina": 1,
       "similaridade": 0.81,
-      "trecho": "A Loja Aurora aceita troca ou devolução em até 30 dias corridos..."
+      "trecho": "A Loja Aurora aceita troca ou devolução em até 30 dias..."
     }
   ],
   "contextoEncontrado": true,
@@ -253,17 +71,17 @@ Exemplo de resposta:
 }
 ```
 
-### Streaming SSE
+**Streaming (SSE):**
 
 ```bash
 curl -N -X POST http://localhost:8080/perguntas/stream \
   -H "Content-Type: application/json" \
-  -d '{"pergunta":"Qual é a garantia do fone Aurora X?","topK":5}'
+  -d '{"pergunta": "Qual é a garantia do fone Aurora X?"}'
 ```
 
-Eventos: `citacoes`, `token`, `fim` e, em falha do provedor, `erro`.
+Eventos: `citacoes`, `token`, `fim` e `erro`.
 
-### Ingerir um PDF
+**Enviar um PDF:**
 
 ```bash
 curl -s -X POST http://localhost:8080/documentos \
@@ -272,92 +90,53 @@ curl -s -X POST http://localhost:8080/documentos \
 
 Resposta nova: HTTP `201`. Reenvio do mesmo arquivo: HTTP `200` com `"duplicado": true`.
 
-### Listar, consultar e excluir
+**Listar, consultar e excluir:**
 
 ```bash
 curl -s http://localhost:8080/documentos
 curl -s http://localhost:8080/documentos/{id}
-curl -s -X DELETE http://localhost:8080/documentos/{id} -o /dev/null -w "%{http_code}\n"
+curl -s -X DELETE http://localhost:8080/documentos/{id}
 ```
 
-A exclusão remove o registro de controle e todos os chunks do documento na tabela `vector_store`.
+A exclusão remove o registro e os chunks do documento.
 
-## API
+### Endpoints
 
 | Método | Caminho | Descrição |
 |---|---|---|
-| `POST` | `/documentos` | Upload multipart (`arquivo`) e indexação |
-| `GET` | `/documentos` | Lista documentos de controle |
+| `POST` | `/documentos` | Upload de PDF e indexação |
+| `GET` | `/documentos` | Lista os documentos indexados |
 | `GET` | `/documentos/{id}` | Consulta um documento |
-| `DELETE` | `/documentos/{id}` | Remove documento e chunks |
-| `POST` | `/perguntas` | Pergunta síncrona com citações |
+| `DELETE` | `/documentos/{id}` | Remove o documento e seus chunks |
+| `POST` | `/perguntas` | Pergunta com resposta e citações |
 | `POST` | `/perguntas/stream` | Pergunta com streaming SSE |
 | `GET` | `/actuator/health` | Healthcheck |
 | `GET` | `/swagger-ui.html` | Documentação interativa |
 
-Erros seguem o formato:
-
-```json
-{
-  "timestamp": "2026-11-28T12:00:00Z",
-  "status": 400,
-  "erro": "Bad Request",
-  "detalhe": "arquivo: ...",
-  "caminho": "/documentos"
-}
-```
-
 ## Configuração
 
-Variáveis principais (todas com defaults seguros para o Compose):
+As variáveis principais estão documentadas em `.env.example`. As mais usadas:
 
 | Variável | Default | Descrição |
 |---|---|---|
-| `SPRING_PROFILES_ACTIVE` | `ollama` | perfil ativo |
-| `DB_URL` | `jdbc:postgresql://localhost:5432/rag` | JDBC |
-| `DB_USERNAME` / `DB_PASSWORD` | `rag` / `rag` | credenciais |
-| `OLLAMA_BASE_URL` | `http://localhost:11434` | endpoint Ollama |
-| `OLLAMA_CHAT_MODEL` | `qwen3.5:2b` | modelo de chat |
-| `OLLAMA_EMBEDDING_MODEL` | `embeddinggemma:300m` | embeddings (768d) |
-| `RAG_EMBEDDING_DIMENSIONS` | `768` | dimensão da coluna vetorial |
-| `RAG_INGESTAO_INICIAL` | `false` (Compose: `true`) | ingere `data/docs` na subida |
-| `RAG_DOCS_DIR` | `data/docs` | diretório da ingestão inicial |
-| `RAG_CHUNK_SIZE` | `300` | tokens por chunk |
-| `RAG_CHUNK_OVERLAP` | `60` | tokens de sobreposição |
-| `RAG_INGESTAO_TIMEOUT` | `10m` | tempo para considerar um `PROCESSANDO` órfão |
-| `RAG_TOP_K` | `5` | chunks recuperados |
-| `RAG_MAX_TOP_K` | `20` | teto de `topK` |
-| `RAG_SIMILARIDADE_MINIMA` | `0.55` | limiar de cosseno |
-| `RAG_MAX_UPLOAD` | `20MB` | tamanho máximo do PDF |
+| `DB_URL` | `jdbc:postgresql://localhost:5432/rag` | Conexão com o PostgreSQL |
+| `DB_USERNAME` / `DB_PASSWORD` | `rag` / `rag` | Credenciais do banco |
+| `OLLAMA_BASE_URL` | `http://localhost:11434` | Endpoint do Ollama |
+| `OLLAMA_CHAT_MODEL` | `qwen3.5:2b` | Modelo de chat |
+| `OLLAMA_EMBEDDING_MODEL` | `embeddinggemma:300m` | Modelo de embeddings |
+| `RAG_INGESTAO_INICIAL` | `false` (Compose: `true`) | Ingere `data/docs` na subida |
+| `RAG_CHUNK_SIZE` / `RAG_CHUNK_OVERLAP` | `300` / `60` | Chunking em tokens |
+| `RAG_TOP_K` / `RAG_SIMILARIDADE_MINIMA` | `5` / `0.55` | Busca vetorial |
 
-A configuração fica em `application.yml` e `application-test.yml`. Veja também `.env.example`.
+A configuração fica em `application.yml`; os testes usam `application-test.yml`.
 
-## Testes e avaliação
+## Testes
 
 ```bash
 ./mvnw verify
 ```
 
-Os testes de integração usam **Testcontainers** com a imagem `pgvector/pgvector:pg18` e **não dependem de Ollama**. A seleção de modelos fica em `none` e beans falsos entram no lugar:
-
-- `FakeEmbeddingModel`: hashing lexical determinístico em 768 dimensões;
-- `FakeChatModel`: captura o prompt e devolve uma resposta controlada.
-
-Cobertura principal:
-
-- `IngestaoServiceTest`: chunking por página, metadados, idempotência e PDF inválido;
-- `IngestaoIdempotenteIntegrationTest`: mesmo hash não duplica chunks; `DELETE` remove vetores;
-- `RecuperacaoIntegrationTest`: top-k, metadados e filtro por documento no pgvector real;
-- `PerguntasIntegrationTest`: contexto recuperado entra no prompt, citações vêm dos metadados, fallback sem LLM e escape de conteúdo malicioso;
-- `RecallAtKIntegrationTest`: recall@k sobre o conjunto em `src/test/resources/avaliacao/recall.json`.
-
-A avaliação de recall usa o embedding lexical falso. Ela detecta regressões no pipeline e no índice, mas **não mede a qualidade semântica** do modelo real. Para uma avaliação semântica, troque o bean falso por Ollama e compare as respostas com um conjunto rotulado.
-
-## Status de validação
-
-- `./mvnw verify` no Linux (Ubuntu 26.04, 2026-12-06): 15 testes, 0 falhas.
-- E2E completo com Ollama no Linux (2026-12-06): 3 PDFs indexados, pergunta com citação, fallback, SSE, idempotência, exclusão e índice HNSW verificados — com modelo de chat local reduzido (`qwen2.5:1.5b`) porque a VM compartilhada do Docker Desktop estourou a memória ao carregar o padrão `qwen3.5:2b`. Detalhes em [VALIDACAO.md](VALIDACAO.md).
-- Roteiro de aceite manual, evidências e pendências de ambiente: [VALIDACAO.md](VALIDACAO.md).
+Os testes de integração usam **Testcontainers** com `pgvector/pgvector:pg18` e modelos falsos, sem precisar de Ollama. Também há um teste de avaliação `recall@k` sobre um conjunto rotulado.
 
 ## Estrutura
 
@@ -366,77 +145,27 @@ A avaliação de recall usa o embedding lexical falso. Ela detecta regressões n
 ├── data/docs/                  # PDFs fictícios da Loja Aurora
 ├── src/main/java/com/exemplo/rag
 │   ├── comum/                  # erros padronizados
-│   ├── config/                 # propriedades, OpenAPI
+│   ├── config/                 # propriedades e OpenAPI
 │   ├── consulta/               # busca, prompt, SSE e controller
 │   └── documento/              # ingestão, JPA, DTOs e controller
 ├── src/main/resources
 │   ├── db/migration/           # Flyway: vector_store e documentos
-│   └── application*.yml
-├── src/test/java               # unitários, Testcontainers e recall@k
+│   └── application.yml
+├── src/test/java               # testes unitários, integração e recall@k
 ├── docker-compose.yml
 ├── Dockerfile
-├── AI_RULES.md
-├── ARCHITECTURE.md
-├── VALIDACAO.md
-└── README.md
+└── ARCHITECTURE.md             # detalhes técnicos
 ```
 
-## Segurança e limitações
+## Limitações
 
-- **Sem autenticação/autorização.** A API é de portfólio; em produção, coloque-a atrás de autenticação e rate limiting.
-- **PDFs com texto.** PDFs escaneados precisam de OCR, que não faz parte deste escopo.
-- **Extração imperfeita.** Layouts complexos, tabelas e colunas podem gerar texto fora de ordem.
-- **Citações.** A lista `citacoes` é fiel aos chunks recuperados; o texto gerado pode citar um formato errado. A instrução de citação reduz, mas não elimina, esse risco.
-- **Prompt injection.** Delimitação, escape e instrução são mitigações; não há garantia contra conteúdo adversarial.
-- **Modelo pequeno.** `qwen3.5:2b` é escolhido para rodar em CPU; respostas podem ser menos precisas que modelos maiores.
-- **Ingestão síncrona.** PDFs grandes mantêm a requisição aberta. Para volume maior, use fila e processamento assíncrono.
-- **Uma dimensão por tabela.** Não é possível misturar embeddings de modelos/dimensões diferentes.
-- **HNSW é aproximado.** O índice pode perder vizinhos; avalie recall e ajuste os parâmetros.
-- **Sem memória conversacional.** Cada pergunta é independente.
-- **Sem multi-tenant.** Não há isolamento por organização/usuário.
-
-## Solução de problemas
-
-**A aplicação não sobe e o log aponta para Ollama**
-
-Verifique `docker compose logs ollama ollama-models`. O serviço `ollama-models` precisa terminar com sucesso. Em máquinas lentas, aumente o `start_period` do healthcheck.
-
-**Pouco contexto / resposta "não sei"**
-
-Reduza `RAG_SIMILARIDADE_MINIMA` (por exemplo, `0.45`), aumente `RAG_TOP_K` ou confira se o PDF foi indexado em `GET /documentos`.
-
-**Porta ocupada**
-
-Ajuste `APP_PORT`, `POSTGRES_PORT` ou `OLLAMA_PORT` no `.env`.
-
-**Quero começar do zero**
-
-```bash
-docker compose down -v
-docker compose up --build
-```
-
-Isso apaga banco, modelos e índices. É necessário ao trocar a dimensão do embedding.
-
-**GPU NVIDIA**
-
-Descomente o bloco `deploy.resources.reservations.devices` no serviço `ollama` e garanta que o NVIDIA Container Toolkit está instalado. Sem GPU, o Ollama usa CPU.
-
-## Próximos passos
-
-- autenticação, autorização e rate limiting;
-- ingestão assíncrona com fila e status consultável;
-- OCR para PDFs escaneados;
-- busca híbrida (BM25 + vetorial) e reranking;
-- filtros por data, tipo de documento e outras dimensões de metadados;
-- avaliação semântica com modelos reais e conjunto rotulado maior;
-- observabilidade de latência, tokens e qualidade;
-- suporte a múltiplas coleções e isolamento multi-tenant.
-
-## Comparação com LangChain4j
-
-As decisões e diferenças de abordagem entre Spring AI e LangChain4j estão no repositório complementar:  
-<https://github.com/vieira-tg/spring-ai-vs-langchain4j>
+- Sem autenticação/autorização nem rate limiting.
+- Só PDFs com texto extraível (sem OCR para escaneados).
+- Ingestão síncrona; PDFs grandes mantêm a requisição aberta.
+- Sem memória conversacional nem multi-tenant.
+- Uma dimensão de embedding por tabela (`vector(768)`); trocar o modelo exige recriar o banco (`docker compose down -v`) e reingerir tudo.
+- O conteúdo dos PDFs é tratado como não confiável, mas a proteção contra prompt injection é uma mitigação, não uma garantia.
+- Modelos pequenos rodando em CPU podem ter respostas menos precisas ou estourar memória em máquinas com pouca RAM.
 
 ## Licença
 
