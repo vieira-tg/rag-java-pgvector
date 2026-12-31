@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.document.Document;
@@ -47,9 +48,9 @@ public class IngestaoService {
     private final IngestaoProperties propriedades;
 
     public IngestaoService(
-            DocumentoService documentoService,
-            VectorStore vectorStore,
-            IngestaoProperties propriedades) {
+        DocumentoService documentoService,
+        VectorStore vectorStore,
+        IngestaoProperties propriedades) {
         this.documentoService = documentoService;
         this.vectorStore = vectorStore;
         this.propriedades = propriedades;
@@ -60,11 +61,11 @@ public class IngestaoService {
         }
         if (propriedades.chunkOverlap() < 0 || propriedades.chunkOverlap() >= propriedades.chunkSize()) {
             throw new IllegalArgumentException(
-                    "rag.ingestao.chunk-overlap deve ser maior ou igual a zero e menor que chunk-size.");
+                "rag.ingestao.chunk-overlap deve ser maior ou igual a zero e menor que chunk-size.");
         }
         if (propriedades.timeoutProcessamento() == null
-                || propriedades.timeoutProcessamento().isZero()
-                || propriedades.timeoutProcessamento().isNegative()) {
+            || propriedades.timeoutProcessamento().isZero()
+            || propriedades.timeoutProcessamento().isNegative()) {
             throw new IllegalArgumentException("rag.ingestao.timeout-processamento deve ser positivo.");
         }
     }
@@ -78,7 +79,7 @@ public class IngestaoService {
         String hash = calcularSha256(conteudo);
 
         DocumentoService.ReservaDocumento reserva = documentoService.reservar(
-                nomeSeguro, hash, propriedades.timeoutProcessamento());
+            nomeSeguro, hash, propriedades.timeoutProcessamento());
         if (reserva.duplicado()) {
             // O hash já foi processado: devolve o controle existente sem chamar o modelo.
             return new ResultadoIngestao(reserva.documento(), true, 0);
@@ -100,8 +101,8 @@ public class IngestaoService {
             };
 
             PdfDocumentReaderConfig configuracaoPdf = PdfDocumentReaderConfig.builder()
-                    .withPagesPerDocument(1)
-                    .build();
+                .withPagesPerDocument(1)
+                .build();
 
             List<Document> paginas = new PagePdfDocumentReader(recurso, configuracaoPdf).read();
             if (paginas.isEmpty()) {
@@ -142,18 +143,18 @@ public class IngestaoService {
     }
 
     private List<Document> dividirEmChunks(
-            List<Document> paginas,
-            UUID documentoId,
-            String nomeArquivo,
-            String hash) {
+        List<Document> paginas,
+        UUID documentoId,
+        String nomeArquivo,
+        String hash) {
         TokenTextSplitter splitter = TokenTextSplitter.builder()
-                .withChunkSize(propriedades.chunkSize())
-                .withChunkOverlap(propriedades.chunkOverlap())
-                .withMinChunkSizeChars(propriedades.minChunkSizeChars())
-                .withMinChunkLengthToEmbed(20)
-                .withMaxNumChunks(10_000)
-                .withKeepSeparator(true)
-                .build();
+            .withChunkSize(propriedades.chunkSize())
+            .withChunkOverlap(propriedades.chunkOverlap())
+            .withMinChunkSizeChars(propriedades.minChunkSizeChars())
+            .withMinChunkLengthToEmbed(20)
+            .withMaxNumChunks(10_000)
+            .withKeepSeparator(true)
+            .build();
 
         List<Document> chunks = new ArrayList<>();
         String dataIngestao = Instant.now().toString();
@@ -180,9 +181,9 @@ public class IngestaoService {
                 metadados.put("chunkIndex", indiceChunk);
 
                 Document chunk = Document.builder()
-                        .text(texto.strip())
-                        .metadata(metadados)
-                        .build();
+                    .text(texto.strip())
+                    .metadata(metadados)
+                    .build();
 
                 chunks.add(chunk);
                 indiceChunk++;
@@ -192,11 +193,6 @@ public class IngestaoService {
         return chunks;
     }
 
-    /**
-     * O PDFBox preserva o espaçamento visual do PDF, o que gera muitas colunas
-     * de espaços. A normalização melhora o embedding e deixa as citações legíveis,
-     * sem remover a separação entre parágrafos.
-     */
     private String normalizarEspacos(String texto) {
         if (texto == null) {
             return "";
@@ -219,8 +215,8 @@ public class IngestaoService {
 
     private Filter.Expression filtroDocumento(UUID documentoId) {
         return new FilterExpressionBuilder()
-                .eq("documentoId", documentoId.toString())
-                .build();
+            .eq("documentoId", documentoId.toString())
+            .build();
     }
 
     private void removerVetores(UUID documentoId) {
@@ -241,7 +237,7 @@ public class IngestaoService {
             throw new IngestaoInvalidaException("O arquivo PDF está vazio.");
         }
         if (conteudo.length < BYTES_ASSINATURA_PDF
-                || !ASSINATURA_PDF.equals(new String(conteudo, 0, BYTES_ASSINATURA_PDF, StandardCharsets.US_ASCII))) {
+            || !ASSINATURA_PDF.equals(new String(conteudo, 0, BYTES_ASSINATURA_PDF, StandardCharsets.US_ASCII))) {
             throw new IngestaoInvalidaException("O arquivo enviado não é um PDF válido.");
         }
 
@@ -295,9 +291,6 @@ public class IngestaoService {
         return "Falha ao ler, gerar embeddings ou gravar os vetores.";
     }
 
-    /**
-     * Resultado interno da ingestão, convertido em DTO pelo controller.
-     */
     public record ResultadoIngestao(Documento documento, boolean duplicado, int chunksGravados) {
     }
 }
