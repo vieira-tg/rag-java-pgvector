@@ -44,6 +44,17 @@ Para desenvolvimento sem container da aplicação, use o Maven Wrapper incluído
 
 ## Usando a API
 
+### Testar pelo Swagger
+
+Com a aplicação no ar, abra a interface interativa em:
+
+- Swagger UI: <http://localhost:8080/swagger-ui.html>
+- OpenAPI JSON: <http://localhost:8080/v3/api-docs>
+
+Lá dá para executar todos os endpoints sem `curl`: envie um PDF em `POST /documentos`, faça uma pergunta em `POST /perguntas` ou teste o streaming em `POST /perguntas/stream`, usando o botão **"Try it out"** de cada operação.
+
+### Exemplos com curl
+
 **Perguntar:**
 
 ```bash
@@ -111,7 +122,7 @@ A exclusão remove o registro e os chunks do documento.
 | `POST` | `/perguntas` | Pergunta com resposta e citações |
 | `POST` | `/perguntas/stream` | Pergunta com streaming SSE |
 | `GET` | `/actuator/health` | Healthcheck |
-| `GET` | `/swagger-ui.html` | Documentação interativa |
+| `GET` | `/swagger-ui.html` | Swagger UI para testar a API no navegador |
 
 ## Configuração
 
