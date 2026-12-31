@@ -8,14 +8,6 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.util.UUID;
 
-/**
- * Pergunta enviada para a API.
- *
- * @param pergunta            texto da pergunta
- * @param documentoId         filtro opcional por documento
- * @param topK                quantidade de chunks (1 a 20)
- * @param limiarSimilaridade  limiar de cosseno (0 a 1)
- */
 public record PerguntaRequest(
         @NotBlank(message = "a pergunta é obrigatória")
         @Size(max = 2000, message = "a pergunta deve ter no máximo 2000 caracteres")

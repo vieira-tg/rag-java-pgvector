@@ -61,7 +61,6 @@ public class DocumentosController {
         List<Documento> documentos = documentoService.listar();
         List<DocumentoResponse> respostas = new ArrayList<>(documentos.size());
 
-        // Converte cada entidade em DTO; a entidade nunca cruza a borda HTTP.
         for (Documento documento : documentos) {
             respostas.add(DocumentoResponse.de(documento));
         }
